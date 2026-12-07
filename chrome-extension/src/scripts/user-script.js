@@ -1357,7 +1357,9 @@ async function addMasterPassengerList() {
       const rows = document.querySelectorAll(PASSENGER_COMPONENT);
       const lastRow = rows[rows.length - 1];
       if (!lastRow || rowsBefore.includes(lastRow)) {
-        throw new Error(`No row was added for passenger ${index + 1}.`);
+        logStep('passenger', 'error', `IRCTC's page added no row for passenger ${index + 1} of ${copyPassengerNames.length}. The script stops here: add the remaining passengers and finish the booking yourself.`);
+        endRun('stopped', `IRCTC's page added no row for passenger ${index + 1} of ${copyPassengerNames.length}.`);
+        return 'stopped';
       }
       await selectAutocompleteOption(rows.length - 1, copyPassengerNames[index]);
     }
@@ -1620,7 +1622,7 @@ async function addPassengerInputAndContinue() {
   const startTime = new Date(); // Record the start time
   // fill all passenger list
   if(masterData){
-    await addMasterPassengerList();
+    if ((await addMasterPassengerList()) === 'stopped') return 'stopped';
   }
   else{
     await addCustomPassengerList();
@@ -2148,7 +2150,7 @@ async function executeFunctions() {
     markTime('passengerPage');
     logStep('passenger', 'info', 'Passenger page loaded.');
     const passenger = await addPassengerInputAndContinue();
-    if (passenger === 'ended') return;
+    if (passenger === 'stopped' || passenger === 'ended') return;
 
     // Wait for the ticket review page
     await pickUpAt(REVIEW_COMPONENT, 'review', 'Review page', passenger !== 'done');
