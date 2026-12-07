@@ -1719,18 +1719,20 @@ async function selectPaymentMethod() {
     for (var i = 0; i < elements.length; i++) {
       var element = elements[i];
       // Check if the element's text content matches "BHIM/ UPI/ USSD"
-      if (textIncludes(element.textContent, paymentMethod)) {
+      // (an empty saved value would match every tile)
+      if (paymentMethod && textIncludes(element.textContent, paymentMethod)) {
         // Click on the element
         await humanClick(element);
         Logger.info('Clicked on :', paymentMethod);
         logStep('payment', 'info', `Payment method selected: ${paymentMethod}.`);
-        return; // Exit the loop after clicking the element
+        return true; // Exit the loop after clicking the element
       }
     }
   } else {
     Logger.info('No elements found with the specified classes.');
   }
   logStep('payment', 'warn', `Payment method "${paymentMethod}" not found on the payment page.`);
+  return false;
 }
 async function selectPaymentProvider() {
   // The provider list only renders after a payment method has been picked.
@@ -1745,17 +1747,19 @@ async function selectPaymentProvider() {
     for (var i = 0; i < elements.length; i++) {
       var element = elements[i];
       // Check if the element's text content contains "PAYTM"
-      if (textIncludes(element.textContent, paymentProvider)) {
+      // (an empty saved value would match every provider)
+      if (paymentProvider && textIncludes(element.textContent, paymentProvider)) {
         // Simulate a click on the element
         await humanClick(element);
         Logger.info('Selected text:', element.textContent);
         logStep('payment', 'info', `Payment provider selected: ${paymentProvider}.`);
-        return; // Exit the loop after selecting the text
+        return true; // Exit the loop after selecting the text
       }
     }
   }
   Logger.info("No text found containing",paymentProvider);
   logStep('payment', 'warn', `Payment provider "${paymentProvider}" not found on the payment page.`);
+  return false;
 }
 async function clickPayButton() {
   // Find the button with the class "btn-primary" and "ng-star-inserted"
@@ -2171,11 +2175,17 @@ async function executeFunctions() {
     await flushRun();
 
     // Payment Selection <Page 4>
-    await selectPaymentMethod();
-    await selectPaymentProvider();
+    const methodFound = await selectPaymentMethod();
+    // With Pay & Book on, a missed method already leaves the payment to you,
+    // so no provider is clicked under whatever other method is open.
+    const optionFound = (methodFound || !autoPay) && await selectPaymentProvider();
 
     if (autoPay && isBlocked()) {
       logStep('payment', 'warn', 'IRCTC is still blocking this connection, so the script leaves Pay & Book to you.');
+    } else if (autoPay && !optionFound) {
+      // Never pay with an option other than the saved one.
+      logStep('payment', 'warn', 'The saved payment option was not found, so the script leaves Pay & Book to you.');
+      setControl('you');
     } else if (autoPay) {
       await clickPayButton();
 
