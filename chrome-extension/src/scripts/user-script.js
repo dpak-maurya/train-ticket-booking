@@ -46,6 +46,8 @@ const CAPTCHA_WAIT_TIME = 0;
 const PAYMENT_OPTIONS_WAIT_TIME = 10000;
 // IRCTC opens its No Food confirmation straight after the checkbox is ticked.
 const NO_FOOD_DIALOG_WAIT_TIME = 2000;
+// How long a name is retried against the IRCTC master list before giving up.
+const MASTER_PASSENGER_WAIT_TIME = 20000;
 // Booking times are IST whatever the device's time zone.
 const IST_OFFSET_MS = 330 * 60 * 1000;
 // The first availability request leaves this long after the window opens, so
@@ -718,10 +720,26 @@ async function selectQuota(element,value) {
   // Get all list items within the autocomplete dropdown
   var listItems = document.querySelectorAll(JOURNEY_QUOTA_LIST);
 
+  // Prefer the item that is exactly the wanted quota, then one that starts
+  // with it, ignoring case and extra spaces: TATKAL is also part of
+  // PREMIUM TATKAL.
+  const normalize = (text) => text.trim().replace(/\s+/g, ' ').toLowerCase();
+  const wanted = normalize(value || '');
+  const items = Array.from(listItems);
+  const preferred = items.find((item) => normalize(item.textContent) === wanted)
+    || items.find((item) => normalize(item.textContent).startsWith(wanted + ' '));
+  if (preferred) {
+    await humanClick(preferred);
+    return;
+  }
+
   // Loop through each list item
   for (let item of listItems) {
     // Get the text content of the list item
     const itemText = item.textContent.trim();
+
+    // PREMIUM TATKAL contains TATKAL: never fall back to it for plain TATKAL
+    if (itemText.toLowerCase().includes('premium') && !value.toLowerCase().includes('premium')) continue;
 
     // Check if the text content contains the name substring (case-insensitive)
     if (itemText.toLowerCase().includes(value.toLowerCase())) {
@@ -1260,8 +1278,30 @@ async function selectAutocompleteOption(index=0,name = passengerNames) {
   var autocompleteInput = row.querySelector(PASSENGER_NAME_INPUT);
   var ageInput = row.querySelector(PASSENGER_AGE_INPUT);
   name = name.trim().toLowerCase();
+  const startTime = Date.now();
   // Wait until the age input field is not empty
   while (ageInput && ageInput.value === '') {
+    // No suggestion matched in time. Stop retyping the name, which would fight
+    // you, and wait until you have filled this row in or removed it.
+    if (Date.now() - startTime >= MASTER_PASSENGER_WAIT_TIME) {
+      logStep('passenger', 'warn', `Passenger row ${index + 1}: the name was not found in your IRCTC master list. Choose that passenger yourself or remove the row; the script carries on once it is filled in or removed.`);
+      setControl('you');
+      // Filled in means an age and a gender that have stopped changing, so a
+      // row you are still completing is not cut short part-way.
+      let lastState = null;
+      const how = await waitForCondition(() => {
+        if (!document.contains(row)) return 'removed';
+        const gender = row.querySelector(PASSENGER_GENDER_INPUT);
+        const filled = ageInput.value !== '' && (!gender || gender.value !== '');
+        const state = filled ? `${ageInput.value}|${gender ? gender.value : ''}` : null;
+        const settled = filled && state === lastState;
+        lastState = state;
+        return settled ? 'filled in' : null;
+      }, Infinity, 1500);
+      logStep('passenger', 'info', `Passenger row ${index + 1} ${how}: the script carries on.`);
+      if (!isBlocked()) setControl('running');
+      break;
+    }
       // Focus on the autocomplete input to trigger the generation of options
     autocompleteInput.focus();
 
@@ -1308,9 +1348,20 @@ async function addMasterPassengerList() {
     const firstRow = document.querySelector(PASSENGER_REMOVE_ROW);
     await humanClick(firstRow);
     for (let index = 0; index < copyPassengerNames.length; index++) {
+      const rowsBefore = Array.from(document.querySelectorAll(PASSENGER_COMPONENT));
       await addNextRow();
       await delay(200);
-      await selectAutocompleteOption(index, copyPassengerNames[index]);
+      // Fill the row just added, which is the last one. The loop index is not
+      // its position once you have removed a row. If the last row was there
+      // before, the page added none and that row is another passenger's.
+      const rows = document.querySelectorAll(PASSENGER_COMPONENT);
+      const lastRow = rows[rows.length - 1];
+      if (!lastRow || rowsBefore.includes(lastRow)) {
+        logStep('passenger', 'error', `IRCTC's page added no row for passenger ${index + 1} of ${copyPassengerNames.length}. The script stops here: add the remaining passengers and finish the booking yourself.`);
+        endRun('stopped', `IRCTC's page added no row for passenger ${index + 1} of ${copyPassengerNames.length}.`);
+        return 'stopped';
+      }
+      await selectAutocompleteOption(rows.length - 1, copyPassengerNames[index]);
     }
   }
 }
@@ -1422,6 +1473,9 @@ async function addCustomPassengerList() {
       await delay(100);
     }
   }
+}
+async function addInfantPassengers() {
+  const infantPassengers = showInfant ? (infantList || []).filter(p => p.isSelected) : [];
 
   // Iterate over infant passengers
   Logger.info(`Starting infant passenger loop. Count: ${infantPassengers.length}`);
@@ -1491,17 +1545,24 @@ async function confirmNoFoodDialog() {
   await waitForElementToDisappear(dialog, NO_FOOD_DIALOG_WAIT_TIME);
   Logger.info('Confirmed the No Food dialog.');
 }
+// A click flips a checkbox, so one is needed only when the box differs from the
+// saved preference; IRCTC may render it already ticked. If the element has no
+// checked state to read (a styled wrapper rather than the input itself), keep
+// the earlier behaviour and click only to turn the option on.
+function checkboxNeedsClick(input, wanted) {
+  if (!input) return false;
+  if (typeof input.checked !== 'boolean') return Boolean(wanted);
+  return input.checked !== Boolean(wanted);
+}
 async function selectPreferences(){
-  // Clicking a checkbox flips it, so only click when its current state differs
-  // from the saved preference. IRCTC may render either box already ticked.
   var autoUpgradationInput = document.getElementById(PASSENGER_PREFERENCE_AUTOUPGRADATION);
-  if(autoUpgradationInput && autoUpgradationInput.checked !== autoUpgradation){
+  if(checkboxNeedsClick(autoUpgradationInput, autoUpgradation)){
     autoUpgradationInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
     await humanClick(autoUpgradationInput);
   }
 
   var confirmberthsInput = document.getElementById(PASSENGER_PREFERENCE_CONFIRMBERTHS);
-  if(confirmberthsInput && confirmberthsInput.checked !== confirmberths)
+  if(checkboxNeedsClick(confirmberthsInput, confirmberths))
     await humanClick(confirmberthsInput);
 
   // Some trains (e.g. Tejas) ask "I don't want Food/Beverages" once for the
@@ -1561,11 +1622,13 @@ async function addPassengerInputAndContinue() {
   const startTime = new Date(); // Record the start time
   // fill all passenger list
   if(masterData){
-    await addMasterPassengerList();
+    if ((await addMasterPassengerList()) === 'stopped') return 'stopped';
   }
   else{
     await addCustomPassengerList();
   }
+  // Infants are added the same way for both lists
+  await addInfantPassengers();
   await addMobileNumber();
   
   await selectPreferences();
@@ -1656,18 +1719,20 @@ async function selectPaymentMethod() {
     for (var i = 0; i < elements.length; i++) {
       var element = elements[i];
       // Check if the element's text content matches "BHIM/ UPI/ USSD"
-      if (textIncludes(element.textContent, paymentMethod)) {
+      // (an empty saved value would match every tile)
+      if (paymentMethod && textIncludes(element.textContent, paymentMethod)) {
         // Click on the element
         await humanClick(element);
         Logger.info('Clicked on :', paymentMethod);
         logStep('payment', 'info', `Payment method selected: ${paymentMethod}.`);
-        return; // Exit the loop after clicking the element
+        return true; // Exit the loop after clicking the element
       }
     }
   } else {
     Logger.info('No elements found with the specified classes.');
   }
   logStep('payment', 'warn', `Payment method "${paymentMethod}" not found on the payment page.`);
+  return false;
 }
 async function selectPaymentProvider() {
   // The provider list only renders after a payment method has been picked.
@@ -1682,17 +1747,19 @@ async function selectPaymentProvider() {
     for (var i = 0; i < elements.length; i++) {
       var element = elements[i];
       // Check if the element's text content contains "PAYTM"
-      if (textIncludes(element.textContent, paymentProvider)) {
+      // (an empty saved value would match every provider)
+      if (paymentProvider && textIncludes(element.textContent, paymentProvider)) {
         // Simulate a click on the element
         await humanClick(element);
         Logger.info('Selected text:', element.textContent);
         logStep('payment', 'info', `Payment provider selected: ${paymentProvider}.`);
-        return; // Exit the loop after selecting the text
+        return true; // Exit the loop after selecting the text
       }
     }
   }
   Logger.info("No text found containing",paymentProvider);
   logStep('payment', 'warn', `Payment provider "${paymentProvider}" not found on the payment page.`);
+  return false;
 }
 async function clickPayButton() {
   // Find the button with the class "btn-primary" and "ng-star-inserted"
@@ -2087,7 +2154,7 @@ async function executeFunctions() {
     markTime('passengerPage');
     logStep('passenger', 'info', 'Passenger page loaded.');
     const passenger = await addPassengerInputAndContinue();
-    if (passenger === 'ended') return;
+    if (passenger === 'stopped' || passenger === 'ended') return;
 
     // Wait for the ticket review page
     await pickUpAt(REVIEW_COMPONENT, 'review', 'Review page', passenger !== 'done');
@@ -2108,11 +2175,17 @@ async function executeFunctions() {
     await flushRun();
 
     // Payment Selection <Page 4>
-    await selectPaymentMethod();
-    await selectPaymentProvider();
+    const methodFound = await selectPaymentMethod();
+    // With Pay & Book on, a missed method already leaves the payment to you,
+    // so no provider is clicked under whatever other method is open.
+    const optionFound = (methodFound || !autoPay) && await selectPaymentProvider();
 
     if (autoPay && isBlocked()) {
       logStep('payment', 'warn', 'IRCTC is still blocking this connection, so the script leaves Pay & Book to you.');
+    } else if (autoPay && !optionFound) {
+      // Never pay with an option other than the saved one.
+      logStep('payment', 'warn', 'The saved payment option was not found, so the script leaves Pay & Book to you.');
+      setControl('you');
     } else if (autoPay) {
       await clickPayButton();
 
