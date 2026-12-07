@@ -46,6 +46,8 @@ const CAPTCHA_WAIT_TIME = 0;
 const PAYMENT_OPTIONS_WAIT_TIME = 10000;
 // IRCTC opens its No Food confirmation straight after the checkbox is ticked.
 const NO_FOOD_DIALOG_WAIT_TIME = 2000;
+// How long a name is retried against the IRCTC master list before giving up.
+const MASTER_PASSENGER_WAIT_TIME = 20000;
 // Booking times are IST whatever the device's time zone.
 const IST_OFFSET_MS = 330 * 60 * 1000;
 // The first availability request leaves this long after the window opens, so
@@ -1276,8 +1278,30 @@ async function selectAutocompleteOption(index=0,name = passengerNames) {
   var autocompleteInput = row.querySelector(PASSENGER_NAME_INPUT);
   var ageInput = row.querySelector(PASSENGER_AGE_INPUT);
   name = name.trim().toLowerCase();
+  const startTime = Date.now();
   // Wait until the age input field is not empty
   while (ageInput && ageInput.value === '') {
+    // No suggestion matched in time. Stop retyping the name, which would fight
+    // you, and wait until you have filled this row in or removed it.
+    if (Date.now() - startTime >= MASTER_PASSENGER_WAIT_TIME) {
+      logStep('passenger', 'warn', `Passenger row ${index + 1}: the name was not found in your IRCTC master list. Choose that passenger yourself or remove the row; the script carries on once it is filled in or removed.`);
+      setControl('you');
+      // Filled in means an age and a gender that have stopped changing, so a
+      // row you are still completing is not cut short part-way.
+      let lastState = null;
+      const how = await waitForCondition(() => {
+        if (!document.contains(row)) return 'removed';
+        const gender = row.querySelector(PASSENGER_GENDER_INPUT);
+        const filled = ageInput.value !== '' && (!gender || gender.value !== '');
+        const state = filled ? `${ageInput.value}|${gender ? gender.value : ''}` : null;
+        const settled = filled && state === lastState;
+        lastState = state;
+        return settled ? 'filled in' : null;
+      }, Infinity, 1500);
+      logStep('passenger', 'info', `Passenger row ${index + 1} ${how}: the script carries on.`);
+      if (!isBlocked()) setControl('running');
+      break;
+    }
       // Focus on the autocomplete input to trigger the generation of options
     autocompleteInput.focus();
 
