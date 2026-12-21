@@ -14,6 +14,7 @@
     "build": "npm run build:chrome && npm run build:react",
     "build:test": "node scripts/build-test.js",
     "simulate": "node scripts/simulate-booking.js",
+    "test:nofood": "node scripts/test-no-food.js",
     "screenshots": "node scripts/screenshots.js",
     "clean": "node scripts/clean.js",
     "version:sync": "node scripts/sync-version.js",
