@@ -25,7 +25,7 @@ function passengerPage({ box, checked }) {
     <label for="noFood">I don't want Food/Beverages</label></p-panel>` : ''}</app-passenger-input>`;
 }
 
-async function run({ settings, box = true, checked = false }) {
+async function run({ settings, box = true, checked = false, refuseTick = false }) {
   const dom = new JSDOM(`<!doctype html><body>${passengerPage({ box, checked })}</body>`,
     { url: 'https://www.irctc.co.in/nget/booking/psgninput', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
@@ -35,8 +35,10 @@ async function run({ settings, box = true, checked = false }) {
 
   const input = doc.getElementById('noFood');
   if (input) {
-    input.addEventListener('click', () => {
+    input.addEventListener('click', (event) => {
       state.boxClicks++;
+      // IRCTC keeps the box unticked and shows no confirmation.
+      if (refuseTick) { event.preventDefault(); return; }
       if (!input.checked) return;
       const dialog = doc.createElement('p-confirmdialog');
       dialog.innerHTML = '<div class="ui-confirmdialog"><p>You have opted not to take Food/Beverages.</p><button>OK</button><button>Cancel</button></div>';
@@ -48,7 +50,8 @@ async function run({ settings, box = true, checked = false }) {
   const stubs = `
     const Logger = { enable() {}, disable() {}, info() {}, warn() {}, error() {} };
     const extractTextFromImage = async () => '';
-    const logStep = () => {}; const startRun = async () => {}; const resumeLatestRun = async () => null;
+    window.__steps = [];
+    const logStep = (...args) => { window.__steps.push(args); }; const startRun = async () => {}; const resumeLatestRun = async () => null;
     const markTime = () => {}; const setResult = () => {}; const endRun = async () => {}; const flushRun = async () => {};
     const currentStage = () => ''; const watchIrctcResponses = () => {}; const recordMessage = () => {};
     const failureSince = () => null; const isBlocked = () => false; const markBlocked = () => {};
@@ -72,6 +75,7 @@ async function run({ settings, box = true, checked = false }) {
     checked: input ? input.checked : null,
     dialogOpen: !!doc.querySelector('p-confirmdialog'),
     boxClicks: state.boxClicks,
+    warnings: w.__steps.filter((s) => s[1] === 'warn').map((s) => s[2]),
     ms: Date.now() - startedAt,
     error,
   };
@@ -107,6 +111,11 @@ const CASES = [
     name: 'setting missing (old settings), every passenger No Food: ticks the box as before',
     run: () => run({ settings: { ...BASE, passengerList: [D('A'), D('B')] } }),
     expect: (r) => r.checked === true && !r.dialogOpen,
+  },
+  {
+    name: 'setting on, IRCTC keeps the box unticked: warns in the booking log',
+    run: () => run({ settings: { ...BASE, noFood: true, passengerList: [V('A')] }, refuseTick: true }),
+    expect: (r) => r.checked === false && r.warnings.some((m) => /Food\/Beverages/.test(m)),
   },
 ];
 

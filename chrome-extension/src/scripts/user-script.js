@@ -1516,6 +1516,8 @@ async function selectPreferences(){
     await humanClick(noFoodInput);
     if(wantNoFood)
       await confirmNoFoodDialog();
+    if(wantNoFood && !noFoodInput.checked)
+      logStep('passenger', 'warn', "Couldn't tick I don't want Food/Beverages; check it before paying.");
   }
 
   // Find all input elements of type radio

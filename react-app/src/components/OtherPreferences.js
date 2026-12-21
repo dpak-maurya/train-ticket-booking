@@ -56,7 +56,8 @@ const OtherPreferences = () => {
           label="I don't want Food/Beverages"
         />
         <Typography variant="caption" color="text.secondary" sx={{ ml: 4, mt: -0.5 }}>
-          Only on trains where IRCTC offers it (e.g. Vande Bharat, Tejas). Skips catering for the whole booking.
+          Applies to all passengers at once and overrides each passenger&apos;s Food Choice. Only on trains where IRCTC
+          offers it (e.g. Vande Bharat, Tejas).
         </Typography>
       </FormGroup>
 
