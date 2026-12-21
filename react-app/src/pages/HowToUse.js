@@ -672,9 +672,12 @@ export default function HowToUse() {
               <SubHeading>🍱 Food choice</SubHeading>
               <Box component="ul" sx={{ pl: 2.5 }}>
                 <li>On trains with meals, the extension fills in each passenger&apos;s Food Choice.</li>
-                <li>Some trains, like Tejas, show a single <strong>I don&apos;t want Food/Beverages</strong> option. If every
-                  selected passenger is set to <Code>No Food</Code>, the extension ticks it and confirms IRCTC&apos;s pop-up, so
-                  you aren&apos;t charged for meals.</li>
+                <li>Some trains, like Vande Bharat and Tejas, show a single <strong>I don&apos;t want Food/Beverages</strong> option
+                  and pre-fill a meal for every passenger. Tick <strong>I don&apos;t want Food/Beverages</strong> in
+                  <strong> Other Preferences</strong>: the extension ticks IRCTC&apos;s option and confirms its pop-up, so you
+                  aren&apos;t charged for meals. This works with Master Data too.</li>
+                <li>With that setting off, the extension still ticks it when every selected passenger is set to
+                  <Code>No Food</Code>.</li>
               </Box>
 
               <SubHeading>👶 Infants without berth</SubHeading>
