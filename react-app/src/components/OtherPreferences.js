@@ -44,6 +44,21 @@ const OtherPreferences = () => {
           }
           label="Book only if confirmed berths are allotted"
         />
+
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={!!formData.noFood}
+              onChange={handleChange}
+              name="noFood"
+            />
+          }
+          label="I don't want Food/Beverages"
+        />
+        <Typography variant="caption" color="text.secondary" sx={{ ml: 4, mt: -0.5 }}>
+          Applies to all passengers at once and overrides each passenger&apos;s Food Choice. Only on trains where IRCTC
+          offers it (e.g. Vande Bharat, Tejas).
+        </Typography>
       </FormGroup>
 
       <FormControl component="fieldset" sx={{ mt: 2 }}>

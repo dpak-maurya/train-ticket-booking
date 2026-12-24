@@ -63,6 +63,7 @@ const settings = {
   mobileNumber: '9876543210',
   autoUpgradation: false,
   confirmberths: true,
+  noFood: false,
   travelInsuranceOpted: 'yes',
   preferredLanguage: 'English',
   loginMinutesBefore: 2,

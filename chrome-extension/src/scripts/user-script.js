@@ -31,6 +31,7 @@ let autoProcessPopup = false;
 let mobileNumber = '';
 let autoUpgradation = false;
 let confirmberths = false;
+let noFood = false;
 let travelInsuranceOpted = 'yes';
 let autoSolveCaptcha = false;
 let autoSubmitCaptcha = false;
@@ -82,6 +83,7 @@ const defaultSettings = {
   mobileNumber:'',
   autoUpgradation:false,
   confirmberths:false,
+  noFood:false,
   travelInsuranceOpted:'yes',
   autoSolveCaptcha:false,
   autoSubmitCaptcha:false,
@@ -1504,15 +1506,18 @@ async function selectPreferences(){
   if(confirmberthsInput && confirmberthsInput.checked !== confirmberths)
     await humanClick(confirmberthsInput);
 
-  // Some trains (e.g. Tejas) ask "I don't want Food/Beverages" once for the
-  // whole booking instead of a food choice per passenger. IRCTC leaves it
-  // unchecked, which adds catering, so tick it when every passenger is No Food.
+  // Some trains (e.g. Vande Bharat, Tejas) ask "I don't want Food/Beverages"
+  // once for the whole booking. IRCTC leaves it unchecked and pre-fills a meal
+  // per passenger, which adds catering. Tick it when the No Food setting is on,
+  // or when every passenger is No Food.
   var noFoodInput = document.querySelector(PASSENGER_PREFERENCE_NOFOOD);
-  var noFood = allPassengersWantNoFood();
-  if(noFoodInput && noFoodInput.checked !== noFood){
+  var wantNoFood = noFood || allPassengersWantNoFood();
+  if(noFoodInput && noFoodInput.checked !== wantNoFood){
     await humanClick(noFoodInput);
-    if(noFood)
+    if(wantNoFood)
       await confirmNoFoodDialog();
+    if(wantNoFood && !noFoodInput.checked)
+      logStep('passenger', 'warn', "Couldn't tick I don't want Food/Beverages; check it before paying.");
   }
 
   // Find all input elements of type radio
@@ -1534,7 +1539,7 @@ async function selectPreferences(){
       }
     }
   }
-  Logger.info('Auto Upgradation:', autoUpgradation, 'Confirm Berths:', confirmberths, 'No Food:', noFoodInput ? noFoodInput.checked : 'not offered', 'Travel Insurance Opted:', travelInsuranceOpted);
+  Logger.info('Auto Upgradation:', autoUpgradation, 'Confirm Berths:', confirmberths, 'No Food setting:', noFood, 'No Food box:', noFoodInput ? noFoodInput.checked : 'not offered', 'Travel Insurance Opted:', travelInsuranceOpted);
 }
 async function selectPaymentType() {
   // Find all input elements of type radio on the passenger page
@@ -1860,6 +1865,7 @@ async function getSettings() {
       mobileNumber = items.mobileNumber;
       autoUpgradation = items.autoUpgradation;
       confirmberths = items.confirmberths;
+      noFood = !!items.noFood;
       travelInsuranceOpted = items.travelInsuranceOpted;
       autoSolveCaptcha = items.autoSolveCaptcha;
       autoSubmitCaptcha = items.autoSubmitCaptcha;
