@@ -33,6 +33,8 @@ const run = (command, env = {}) =>
   execSync(command, { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } });
 
 // Same webpack builds as `npm run build`, written to `out` instead of dist/.
+// Like `npm run build`, start from an empty folder: the builds don't empty it.
+fs.rmSync(out, { recursive: true, force: true });
 run('npm run build:chrome', { BUILD_OUT: out });
 run('npm run build:react', { BUILD_OUT: out });
 
