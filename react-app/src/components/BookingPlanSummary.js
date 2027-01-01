@@ -59,7 +59,10 @@ function BookingPlanSummary({ formData }) {
       <SummaryRow label="Journey date" value={formData.dateString} />
       <SummaryRow label="Quota" value={formData.quotaType} />
       <SummaryRow label="Class" value={formData.accommodationClass} />
-      <SummaryRow label="No food" value={formData.noFood ? 'Yes' : 'No'} />
+      <SummaryRow
+        label="Food"
+        value={formData.noFood ? 'No Food for every passenger' : "Each passenger's Food Choice"}
+      />
 
       {formData.quotaType === 'GENERAL' && (
         <SummaryRow

@@ -672,13 +672,19 @@ export default function HowToUse() {
               <SubHeading>🍱 Food choice</SubHeading>
               <Box component="ul" sx={{ pl: 2.5 }}>
                 <li>On trains with meals, the extension fills in each passenger&apos;s Food Choice.</li>
-                <li>Some trains, like Vande Bharat and Tejas, show a single <strong>I don&apos;t want Food/Beverages</strong> option
-                  and may pre-fill a meal for every passenger. Tick <strong>I don&apos;t want Food/Beverages</strong> in{' '}
-                  <strong>Other Preferences</strong>: the extension ticks IRCTC&apos;s option and confirms its pop-up, so you
-                  aren&apos;t charged for meals. It applies to all passengers at once, whatever their Food Choice, and works
-                  with Master Data too.</li>
-                <li>With that setting off, the extension still ticks it when every selected New Passenger is set to{' '}
-                  <Code>No Food</Code>.</li>
+                <li>To skip meals for everyone, tick <strong>I don&apos;t want Food/Beverages</strong> in{' '}
+                  <strong>Other Preferences</strong>. It applies to every passenger, whatever their Food Choice, and works
+                  with Master Data too:
+                  <Box component="ul" sx={{ pl: 2.5 }}>
+                    <li>Trains like Vande Bharat and Tejas show a single <strong>I don&apos;t want Food/Beverages</strong> option
+                      and may pre-fill a meal for every passenger. The extension ticks it and confirms IRCTC&apos;s pop-up.</li>
+                    <li>Trains like Rajdhani ask per passenger. The extension sets each passenger&apos;s Food Choice to{' '}
+                      <Code>No Food</Code>.</li>
+                  </Box>
+                  If it can&apos;t, the booking log says so; check the meals before paying.</li>
+                <li>With that setting off, the extension still ticks IRCTC&apos;s single option when every selected New
+                  Passenger is set to <Code>No Food</Code>.</li>
+                <li>The extension never unticks IRCTC&apos;s option: if it&apos;s already ticked, it stays ticked.</li>
               </Box>
 
               <SubHeading>👶 Infants without berth</SubHeading>

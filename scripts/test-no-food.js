@@ -4,7 +4,8 @@
 //
 // Runs the real content script (chrome-extension/src/scripts/user-script.js) in
 // jsdom, loads settings through a fake chrome.storage, then calls
-// selectPreferences() on a passenger page with or without IRCTC's #noFood box.
+// selectPreferences() on a passenger page with or without IRCTC's #noFood box
+// and per-passenger Food Choice.
 // Needs jsdom (installed with the React app's tooling).
 'use strict';
 const fs = require('fs');
@@ -19,14 +20,23 @@ const USER_SCRIPT = fs.readFileSync(path.join(repo, 'chrome-extension/src/script
 
 const BASE = { mobileNumber: '', autoUpgradation: false, confirmberths: false, travelInsuranceOpted: 'no', masterData: false };
 
-// IRCTC's page: the optional No Food box, and the confirmation it opens when ticked.
-function passengerPage({ box, checked }) {
-  return `<app-passenger-input>${box ? `<p-panel><input type="checkbox" formcontrolname="noFood" name="noFood" id="noFood"${checked ? ' checked' : ''}>
+// A passenger row's Food Choice, as on trains that ask per passenger (e.g. Rajdhani).
+// `noFoodOption: false` leaves out IRCTC's No Food option.
+function foodSelect({ value, noFoodOption = true }) {
+  const choices = [['', 'Select'], ['V', 'Veg'], ['N', 'Non Veg'], ...(noFoodOption ? [['D', 'No Food']] : [])];
+  return `<app-passenger><select formcontrolname="passengerFoodChoice">${choices
+    .map(([v, label]) => `<option value="${v}"${v === value ? ' selected' : ''}>${label}</option>`).join('')}</select></app-passenger>`;
+}
+
+// IRCTC's page: optional Food Choice per passenger, the optional No Food box,
+// and the confirmation it opens when ticked.
+function passengerPage({ box, checked, foodSelects }) {
+  return `<app-passenger-input>${foodSelects.map(foodSelect).join('')}${box ? `<p-panel><input type="checkbox" formcontrolname="noFood" name="noFood" id="noFood"${checked ? ' checked' : ''}>
     <label for="noFood">I don't want Food/Beverages</label></p-panel>` : ''}</app-passenger-input>`;
 }
 
-async function run({ settings, box = true, checked = false, refuseTick = false }) {
-  const dom = new JSDOM(`<!doctype html><body>${passengerPage({ box, checked })}</body>`,
+async function run({ settings, box = true, checked = false, refuseTick = false, foodSelects = [], noOkButton = false, stuckDialog = false }) {
+  const dom = new JSDOM(`<!doctype html><body>${passengerPage({ box, checked, foodSelects })}</body>`,
     { url: 'https://www.irctc.co.in/nget/booking/psgninput', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   w.Element.prototype.scrollIntoView = () => {};
@@ -41,8 +51,10 @@ async function run({ settings, box = true, checked = false, refuseTick = false }
       if (refuseTick) { event.preventDefault(); return; }
       if (!input.checked) return;
       const dialog = doc.createElement('p-confirmdialog');
-      dialog.innerHTML = '<div class="ui-confirmdialog"><p>You have opted not to take Food/Beverages.</p><button>OK</button><button>Cancel</button></div>';
-      dialog.querySelector('button').addEventListener('click', () => w.setTimeout(() => dialog.remove(), 50));
+      dialog.innerHTML = `<div class="ui-confirmdialog"><p>You have opted not to take Food/Beverages.</p>${
+        noOkButton ? '<button>Close</button>' : '<button>OK</button><button>Cancel</button>'}</div>`;
+      // stuckDialog: OK does nothing, so the pop-up stays open.
+      if (!stuckDialog) dialog.querySelector('button').addEventListener('click', () => w.setTimeout(() => dialog.remove(), 50));
       doc.body.appendChild(dialog);
     });
   }
@@ -75,7 +87,9 @@ async function run({ settings, box = true, checked = false, refuseTick = false }
     checked: input ? input.checked : null,
     dialogOpen: !!doc.querySelector('p-confirmdialog'),
     boxClicks: state.boxClicks,
+    foods: Array.from(doc.querySelectorAll('select[formcontrolname="passengerFoodChoice"]')).map((s) => s.value),
     warnings: w.__steps.filter((s) => s[1] === 'warn').map((s) => s[2]),
+    infos: w.__steps.filter((s) => s[1] === 'info').map((s) => s[2]),
     ms: Date.now() - startedAt,
     error,
   };
@@ -98,9 +112,10 @@ const CASES = [
     expect: (r) => r.checked === true && r.boxClicks === 0,
   },
   {
-    name: 'setting on, train without the box: returns quickly, no error',
+    name: 'setting on, train without any food options: returns quickly, logs that nothing changed',
     run: () => run({ settings: { ...BASE, noFood: true, passengerList: [V('A')] }, box: false }),
-    expect: (r) => r.checked === null && r.ms < 500,
+    expect: (r) => r.checked === null && r.ms < 500 && r.warnings.length === 0
+      && r.infos.some((m) => /no food options/.test(m)),
   },
   {
     name: 'setting missing (old settings), mixed food choices: leaves the box unticked',
@@ -116,6 +131,40 @@ const CASES = [
     name: 'setting on, IRCTC keeps the box unticked: warns in the booking log',
     run: () => run({ settings: { ...BASE, noFood: true, passengerList: [V('A')] }, refuseTick: true }),
     expect: (r) => r.checked === false && r.warnings.some((m) => /Food\/Beverages/.test(m)),
+  },
+  {
+    name: 'setting missing (old settings), box already ticked, mixed food choices: never unticks it',
+    run: () => run({ settings: { ...BASE, passengerList: [D('A'), V('B')] }, checked: true }),
+    expect: (r) => r.checked === true && r.boxClicks === 0,
+  },
+  {
+    name: 'setting on, train that asks per passenger: every Food Choice set to No Food',
+    run: () => run({ settings: { ...BASE, noFood: true, passengerList: [V('A'), V('B')] }, box: false,
+      foodSelects: [{ value: 'V' }, { value: 'N' }] }),
+    expect: (r) => r.foods.join() === 'D,D' && r.warnings.length === 0
+      && r.infos.some((m) => /set to No Food for every passenger/.test(m)),
+  },
+  {
+    name: 'setting on, a Food Choice without a No Food option: warns, sets the rest',
+    run: () => run({ settings: { ...BASE, noFood: true, passengerList: [V('A'), V('B')] }, box: false,
+      foodSelects: [{ value: 'V' }, { value: 'V', noFoodOption: false }] }),
+    expect: (r) => r.foods.join() === 'D,V' && r.warnings.some((m) => /no No Food option for 1 of 2/.test(m)),
+  },
+  {
+    name: 'setting off, train that asks per passenger: Food Choice left as filled in, nothing logged',
+    run: () => run({ settings: { ...BASE, noFood: false, passengerList: [V('A')] }, box: false,
+      foodSelects: [{ value: 'V' }] }),
+    expect: (r) => r.foods.join() === 'V' && r.warnings.length === 0 && r.infos.length === 0,
+  },
+  {
+    name: 'setting on, IRCTC\'s pop-up has no OK button: warns in the booking log',
+    run: () => run({ settings: { ...BASE, noFood: true, passengerList: [V('A')] }, noOkButton: true }),
+    expect: (r) => r.checked === true && r.dialogOpen && r.warnings.some((m) => /OK button/.test(m)),
+  },
+  {
+    name: 'setting on, IRCTC\'s pop-up stays open after OK: warns in the booking log',
+    run: () => run({ settings: { ...BASE, noFood: true, passengerList: [V('A')] }, stuckDialog: true }),
+    expect: (r) => r.checked === true && r.dialogOpen && r.warnings.some((m) => /didn't close after OK/.test(m)),
   },
 ];
 
