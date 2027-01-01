@@ -44,6 +44,22 @@ const OtherPreferences = () => {
           }
           label="Book only if confirmed berths are allotted"
         />
+
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={!!formData.noFood}
+              onChange={handleChange}
+              name="noFood"
+            />
+          }
+          label="I don't want Food/Beverages"
+        />
+        <Typography variant="caption" color="text.secondary" sx={{ ml: 4, mt: -0.5 }}>
+          Applies to every passenger, whatever their Food Choice. Ticks IRCTC&apos;s single I don&apos;t want
+          Food/Beverages box where it&apos;s shown (e.g. Vande Bharat, Tejas). On trains that ask per passenger
+          (e.g. Rajdhani), sets each Food Choice to No Food.
+        </Typography>
       </FormGroup>
 
       <FormControl component="fieldset" sx={{ mt: 2 }}>

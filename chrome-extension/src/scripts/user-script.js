@@ -31,6 +31,7 @@ let autoProcessPopup = false;
 let mobileNumber = '';
 let autoUpgradation = false;
 let confirmberths = false;
+let noFood = false;
 let travelInsuranceOpted = 'yes';
 let autoSolveCaptcha = false;
 let autoSubmitCaptcha = false;
@@ -48,6 +49,8 @@ const PAYMENT_OPTIONS_WAIT_TIME = 10000;
 const NO_FOOD_DIALOG_WAIT_TIME = 2000;
 // How long a name is retried against the IRCTC master list before giving up.
 const MASTER_PASSENGER_WAIT_TIME = 20000;
+// IRCTC's Food Choice value for "No Food" (the options page uses the same code).
+const NO_FOOD_CHOICE = 'D';
 // Booking times are IST whatever the device's time zone.
 const IST_OFFSET_MS = 330 * 60 * 1000;
 // The first availability request leaves this long after the window opens, so
@@ -84,6 +87,7 @@ const defaultSettings = {
   mobileNumber:'',
   autoUpgradation:false,
   confirmberths:false,
+  noFood:false,
   travelInsuranceOpted:'yes',
   autoSolveCaptcha:false,
   autoSubmitCaptcha:false,
@@ -1516,7 +1520,7 @@ function allPassengersWantNoFood() {
   if (masterData) return false;
 
   const selected = passengerList.filter((passenger) => passenger.isSelected);
-  return selected.length > 0 && selected.every((passenger) => passenger.foodChoice === 'D');
+  return selected.length > 0 && selected.every((passenger) => passenger.foodChoice === NO_FOOD_CHOICE);
 }
 // Ticking "I don't want Food/Beverages" opens an IRCTC confirmation over the
 // passenger form. Press OK on that dialog only, then wait for it to close.
@@ -1538,11 +1542,17 @@ async function confirmNoFoodDialog() {
 
   if (!okButton) {
     Logger.warn('No Food confirmation is open but its OK button was not found.');
+    logStep('passenger', 'warn', "IRCTC's No Food pop-up is open but its OK button wasn't found; close it before paying.");
     return;
   }
 
   await humanClick(okButton);
   await waitForElementToDisappear(dialog, NO_FOOD_DIALOG_WAIT_TIME);
+  if (document.contains(dialog) && isElementVisible(dialog)) {
+    Logger.warn('No Food confirmation is still open after OK.');
+    logStep('passenger', 'warn', "IRCTC's No Food pop-up didn't close after OK; close it before paying.");
+    return;
+  }
   Logger.info('Confirmed the No Food dialog.');
 }
 // A click flips a checkbox, so one is needed only when the box differs from the
@@ -1553,6 +1563,54 @@ function checkboxNeedsClick(input, wanted) {
   if (!input) return false;
   if (typeof input.checked !== 'boolean') return Boolean(wanted);
   return input.checked !== Boolean(wanted);
+}
+// The No Food setting covers every passenger. Some trains (e.g. Vande Bharat,
+// Tejas) ask once for the whole booking with "I don't want Food/Beverages";
+// IRCTC leaves that box unticked and pre-fills a meal per passenger. Others
+// (e.g. Rajdhani) only ask per passenger, in each Food Choice.
+// Returns the box's state for the summary log line.
+async function applyFoodPreference() {
+  const noFoodInput = document.querySelector(PASSENGER_PREFERENCE_NOFOOD);
+
+  if (noFoodInput) {
+    // Only ever tick the box. IRCTC leaves it unticked, so a tick already there
+    // came from the user, and unticking it would add meals.
+    const wantNoFood = noFood || allPassengersWantNoFood();
+    if (wantNoFood && !noFoodInput.checked) {
+      await humanClick(noFoodInput);
+      await confirmNoFoodDialog();
+      if (!noFoodInput.checked)
+        logStep('passenger', 'warn', "Couldn't tick I don't want Food/Beverages; check it before paying.");
+    }
+    return noFoodInput.checked ? 'ticked' : 'unticked';
+  }
+
+  // Without the setting, each passenger's own Food Choice stays as filled in.
+  if (!noFood) return 'not offered';
+
+  const foodSelects = Array.from(document.querySelectorAll(PASSENGER_FOOD_CHOICE)).filter(isElementVisible);
+  if (!foodSelects.length) {
+    logStep('passenger', 'info', 'This train shows no food options, so the No Food setting had nothing to change.');
+    return 'not offered';
+  }
+
+  let withoutNoFood = 0;
+  for (const select of foodSelects) {
+    if (select.value === NO_FOOD_CHOICE) continue;
+    if (!Array.from(select.options).some((option) => option.value === NO_FOOD_CHOICE)) {
+      withoutNoFood++;
+      continue;
+    }
+    select.value = NO_FOOD_CHOICE;
+    select.dispatchEvent(new Event('change'));
+    await delay(100);
+  }
+
+  if (withoutNoFood)
+    logStep('passenger', 'warn', `Food Choice has no No Food option for ${withoutNoFood} of ${foodSelects.length} passengers; check meals before paying.`);
+  else
+    logStep('passenger', 'info', 'Food Choice set to No Food for every passenger.');
+  return 'not offered';
 }
 async function selectPreferences(){
   var autoUpgradationInput = document.getElementById(PASSENGER_PREFERENCE_AUTOUPGRADATION);
@@ -1565,16 +1623,7 @@ async function selectPreferences(){
   if(checkboxNeedsClick(confirmberthsInput, confirmberths))
     await humanClick(confirmberthsInput);
 
-  // Some trains (e.g. Tejas) ask "I don't want Food/Beverages" once for the
-  // whole booking instead of a food choice per passenger. IRCTC leaves it
-  // unchecked, which adds catering, so tick it when every passenger is No Food.
-  var noFoodInput = document.querySelector(PASSENGER_PREFERENCE_NOFOOD);
-  var noFood = allPassengersWantNoFood();
-  if(noFoodInput && noFoodInput.checked !== noFood){
-    await humanClick(noFoodInput);
-    if(noFood)
-      await confirmNoFoodDialog();
-  }
+  var noFoodBox = await applyFoodPreference();
 
   // Find all input elements of type radio
   var inputs = document.querySelectorAll(PASSENGER_PREFERENCE_TRAVELINSURANCEOPTED);
@@ -1595,7 +1644,7 @@ async function selectPreferences(){
       }
     }
   }
-  Logger.info('Auto Upgradation:', autoUpgradation, 'Confirm Berths:', confirmberths, 'No Food:', noFoodInput ? noFoodInput.checked : 'not offered', 'Travel Insurance Opted:', travelInsuranceOpted);
+  Logger.info('Auto Upgradation:', autoUpgradation, 'Confirm Berths:', confirmberths, 'No Food setting:', noFood, 'No Food box:', noFoodBox, 'Travel Insurance Opted:', travelInsuranceOpted);
 }
 async function selectPaymentType() {
   // Find all input elements of type radio on the passenger page
@@ -1921,12 +1970,14 @@ async function getSettings() {
       refreshTime = items.refreshTime;
       autoPay = items.autoPay;
       paymentType = items.paymentType;
-      paymentMethod = items.paymentMethod;
+      // Versions before 6.1.4 saved the wallet method under its old name
+      paymentMethod = items.paymentMethod === 'IRCTC eWallet' ? EWALLET_IRCTC_DEFAULT : items.paymentMethod;
       paymentProvider = items.paymentProvider;
       autoProcessPopup = items.autoProcessPopup;
       mobileNumber = items.mobileNumber;
       autoUpgradation = items.autoUpgradation;
       confirmberths = items.confirmberths;
+      noFood = !!items.noFood;
       travelInsuranceOpted = items.travelInsuranceOpted;
       autoSolveCaptcha = items.autoSolveCaptcha;
       autoSubmitCaptcha = items.autoSubmitCaptcha;
