@@ -8,6 +8,7 @@ import {
   RadioGroup,
   FormControl,
   FormLabel,
+  TextField,
   Typography
 } from '@mui/material';
 import { sharedStyles } from '../styles';
@@ -81,6 +82,26 @@ const OtherPreferences = () => {
           />
         </RadioGroup>
       </FormControl>
+
+      <TextField
+        fullWidth
+        label="Preferred Coach (optional)"
+        name="preferredCoach"
+        value={formData.preferredCoach || ''}
+        onChange={(e) =>
+          handleChange({
+            target: {
+              name: 'preferredCoach',
+              value: e.target.value.toUpperCase(),
+              type: 'text',
+            },
+          })
+        }
+        placeholder="e.g. B2, A1, S4"
+        inputProps={{ maxLength: 5 }}
+        helperText="Optional coach number. Filled only when IRCTC shows a Preferred Coach field; leave blank to skip."
+        sx={{ mt: 2 }}
+      />
     </Box>
   );
 };

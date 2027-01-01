@@ -32,6 +32,7 @@ let mobileNumber = '';
 let autoUpgradation = false;
 let confirmberths = false;
 let noFood = false;
+let preferredCoach = '';
 let travelInsuranceOpted = 'yes';
 let autoSolveCaptcha = false;
 let autoSubmitCaptcha = false;
@@ -86,6 +87,7 @@ const defaultSettings = {
   autoUpgradation:false,
   confirmberths:false,
   noFood:false,
+  preferredCoach:'',
   travelInsuranceOpted:'yes',
   autoSolveCaptcha:false,
   autoSubmitCaptcha:false,
@@ -169,6 +171,7 @@ let PASSENGER_MOBILE_NUMBER = 'mobileNumber';
 let PASSENGER_PREFERENCE_AUTOUPGRADATION = 'autoUpgradation';
 let PASSENGER_PREFERENCE_CONFIRMBERTHS = 'confirmberths';
 let PASSENGER_PREFERENCE_NOFOOD = 'input[formcontrolname="noFood"]';
+let PASSENGER_PREFERRED_COACH = 'input[formcontrolname="coachId"], input#coachId, input[name="coachId"]';
 let PASSENGER_NO_FOOD_DIALOG = 'p-confirmdialog .ui-confirmdialog';
 let PASSENGER_NO_FOOD_DIALOG_OK_TEXT = 'OK';
 let PASSENGER_PREFERENCE_TRAVELINSURANCEOPTED = 'input[type="radio"][name="travelInsuranceOpted-0"]';
@@ -261,6 +264,7 @@ const SELECTOR_VAR_MAP = {
   PASSENGER_PREFERENCE_AUTOUPGRADATION: (v) => { PASSENGER_PREFERENCE_AUTOUPGRADATION = v; },
   PASSENGER_PREFERENCE_CONFIRMBERTHS: (v) => { PASSENGER_PREFERENCE_CONFIRMBERTHS = v; },
   PASSENGER_PREFERENCE_NOFOOD: (v) => { PASSENGER_PREFERENCE_NOFOOD = v; },
+  PASSENGER_PREFERRED_COACH: (v) => { PASSENGER_PREFERRED_COACH = v; },
   PASSENGER_NO_FOOD_DIALOG: (v) => { PASSENGER_NO_FOOD_DIALOG = v; },
   PASSENGER_NO_FOOD_DIALOG_OK_TEXT: (v) => { PASSENGER_NO_FOOD_DIALOG_OK_TEXT = v; },
   PASSENGER_PREFERENCE_TRAVELINSURANCEOPTED: (v) => { PASSENGER_PREFERENCE_TRAVELINSURANCEOPTED = v; },
@@ -1549,6 +1553,28 @@ async function applyFoodPreference() {
     logStep('passenger', 'info', 'Food Choice set to No Food for every passenger.');
   return 'not offered';
 }
+async function applyPreferredCoach() {
+  if (!preferredCoach) return 'not set';
+
+  const coachInput = Array.from(document.querySelectorAll(PASSENGER_PREFERRED_COACH)).find(isElementVisible);
+  if (!coachInput) {
+    logStep('passenger', 'info', `Preferred coach "${preferredCoach}" was skipped because IRCTC did not show a coach field for this booking.`);
+    return 'not offered';
+  }
+  if (coachInput.disabled || coachInput.readOnly) {
+    logStep('passenger', 'warn', `Preferred coach "${preferredCoach}" couldn't be entered because IRCTC's coach field is disabled or read-only.`);
+    return 'disabled';
+  }
+
+  coachInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  await simulateTyping(coachInput, preferredCoach);
+  if (coachInput.value.trim().toUpperCase() !== preferredCoach) {
+    logStep('passenger', 'warn', `Couldn't set preferred coach to "${preferredCoach}"; check it before paying.`);
+    return 'failed';
+  }
+  logStep('passenger', 'info', `Preferred coach set to "${preferredCoach}".`);
+  return 'set';
+}
 async function selectPreferences(){
   // Clicking a checkbox flips it, so only click when its current state differs
   // from the saved preference. IRCTC may render either box already ticked.
@@ -1563,6 +1589,7 @@ async function selectPreferences(){
     await humanClick(confirmberthsInput);
 
   var noFoodBox = await applyFoodPreference();
+  var coachState = await applyPreferredCoach();
 
   // Find all input elements of type radio
   var inputs = document.querySelectorAll(PASSENGER_PREFERENCE_TRAVELINSURANCEOPTED);
@@ -1583,7 +1610,7 @@ async function selectPreferences(){
       }
     }
   }
-  Logger.info('Auto Upgradation:', autoUpgradation, 'Confirm Berths:', confirmberths, 'No Food setting:', noFood, 'No Food box:', noFoodBox, 'Travel Insurance Opted:', travelInsuranceOpted);
+  Logger.info('Auto Upgradation:', autoUpgradation, 'Confirm Berths:', confirmberths, 'No Food setting:', noFood, 'No Food box:', noFoodBox, 'Preferred Coach:', preferredCoach || '(none)', coachState, 'Travel Insurance Opted:', travelInsuranceOpted);
 }
 async function selectPaymentType() {
   // Find all input elements of type radio on the passenger page
@@ -1911,6 +1938,7 @@ async function getSettings() {
       autoUpgradation = items.autoUpgradation;
       confirmberths = items.confirmberths;
       noFood = !!items.noFood;
+      preferredCoach = typeof items.preferredCoach === 'string' ? items.preferredCoach.trim().toUpperCase() : '';
       travelInsuranceOpted = items.travelInsuranceOpted;
       autoSolveCaptcha = items.autoSolveCaptcha;
       autoSubmitCaptcha = items.autoSubmitCaptcha;

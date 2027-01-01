@@ -23,6 +23,7 @@ const defaultSettings = {
     autoUpgradation: false,
     confirmberths: false,
     noFood: false,
+    preferredCoach: '',
     travelInsuranceOpted: 'yes',
     preferredLanguage: 'English',
     loginMinutesBefore: 2,
