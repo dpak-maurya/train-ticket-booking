@@ -110,7 +110,7 @@ function makeWindow(url, body, store) {
     dismissLanguagePopup = async () => {};
     addCustomPassengerList = async () => {}; addMasterPassengerList = async () => {}; addMobileNumber = async () => {};
     selectPreferences = async () => {}; selectPaymentType = async () => {};
-    selectPaymentMethod = async () => {}; selectPaymentProvider = async () => {};
+    selectPaymentMethod = async () => true; selectPaymentProvider = async () => true;
     window.__go = () => executeFunctions();`;
   return { dom, w, stubs, overrides };
 }
