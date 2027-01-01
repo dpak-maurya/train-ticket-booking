@@ -63,6 +63,10 @@ function BookingPlanSummary({ formData }) {
         label="Food"
         value={formData.noFood ? 'No Food for every passenger' : "Each passenger's Food Choice"}
       />
+      <SummaryRow
+        label="Preferred coach"
+        value={formData.preferredCoach ? formData.preferredCoach.trim().toUpperCase() : 'Not set'}
+      />
 
       {formData.quotaType === 'GENERAL' && (
         <SummaryRow

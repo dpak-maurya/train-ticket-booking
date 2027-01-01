@@ -81,6 +81,7 @@ export const PASSENGER_SELECTORS = {
     PASSENGER_PREFERENCE_AUTOUPGRADATION: 'autoUpgradation',
     PASSENGER_PREFERENCE_CONFIRMBERTHS: 'confirmberths',
     PASSENGER_PREFERENCE_NOFOOD: 'input[formcontrolname="noFood"]',
+    PASSENGER_PREFERRED_COACH: 'input[formcontrolname="coachId"], input#coachId, input[name="coachId"]',
     PASSENGER_NO_FOOD_DIALOG: 'p-confirmdialog .ui-confirmdialog',
     PASSENGER_NO_FOOD_DIALOG_OK_TEXT: 'OK',
     PASSENGER_PREFERENCE_TRAVELINSURANCEOPTED: 'input[type="radio"][name="travelInsuranceOpted-0"]',

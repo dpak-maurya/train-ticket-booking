@@ -90,6 +90,10 @@ const SELECTOR_CATEGORIES = {
       PASSENGER_PREFERENCE_AUTOUPGRADATION: { label: 'Auto Upgradation Checkbox (ID)', default: 'autoUpgradation' },
       PASSENGER_PREFERENCE_CONFIRMBERTHS: { label: 'Confirm Berths Checkbox (ID)', default: 'confirmberths' },
       PASSENGER_PREFERENCE_NOFOOD: { label: 'No Food Checkbox', default: 'input[formcontrolname="noFood"]' },
+      PASSENGER_PREFERRED_COACH: {
+        label: 'Preferred Coach Input',
+        default: 'input[formcontrolname="coachId"], input#coachId, input[name="coachId"]',
+      },
       PASSENGER_NO_FOOD_DIALOG: { label: 'No Food Confirmation Dialog', default: 'p-confirmdialog .ui-confirmdialog' },
       PASSENGER_NO_FOOD_DIALOG_OK_TEXT: { label: 'No Food Confirmation OK Text', default: 'OK' },
       PASSENGER_PREFERENCE_TRAVELINSURANCEOPTED: {
